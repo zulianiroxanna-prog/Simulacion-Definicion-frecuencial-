@@ -1,0 +1,283 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Simulación del lanzamiento de una moneda</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background-color: #f9f9fb;
+    }
+    header {
+      background: linear-gradient(to right, #0d47a1, #1976d2);
+      color: white;
+      padding: 1rem 2rem;
+    }
+    header h1 { margin: 0; font-size: 1.8rem; }
+    header p { margin: 0.2rem 0 0; }
+    .container {
+      display: flex;
+      height: calc(100vh - 120px);
+    }
+    .sidebar {
+      width: 280px;
+      background: #eef3fb;
+      padding: 1rem;
+      overflow-y: auto;
+      box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+    }
+    .main {
+      flex-grow: 1;
+      padding: 1rem 2rem;
+      overflow-y: auto;
+    }
+    .form-group {
+      margin-bottom: 1rem;
+    }
+    label { font-weight: bold; display: block; margin-bottom: 0.3rem; }
+    input[type="number"], input[type="text"] {
+      width: 100%;
+      padding: 0.3rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    input[type="range"] { width: 100%; }
+    button {
+      margin: 0.2rem 0.2rem 0.2rem 0;
+      padding: 0.4rem 0.8rem;
+      border: none;
+      border-radius: 4px;
+      background-color: #1976d2;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover { background-color: #0d47a1; }
+    canvas {
+      border: 1px solid #ccc;
+      background: white;
+    }
+    table {
+      border-collapse: collapse;
+      margin-top: 1rem;
+      width: 100%;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 0.4rem;
+      text-align: center;
+    }
+    th {
+      background-color: #1976d2;
+      color: white;
+    }
+    footer {
+      text-align: center;
+      padding: 0.5rem;
+      font-size: 0.85rem;
+      background: #f1f1f1;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Simulación del lanzamiento de una moneda</h1>
+    <p>Cálculo de la probabilidad a partir de la experimentación</p>
+  </header>
+  <div class="container">
+    <div class="sidebar">
+      <div class="form-group">
+        <label for="n">Cantidad de lanzamientos (n)</label>
+        <input type="number" id="n" min="1" max="500" value="100"/>
+        <input type="range" id="nSlider" min="1" max="500" value="100"/>
+        <button onclick="aplicarN()">Aplicar</button>
+      </div>
+      <div class="form-group">
+        <label for="seed">Semilla (opcional para reproducibilidad)</label>
+        <input type="text" id="seed" placeholder="ej: 1234"/>
+      </div>
+      <div class="form-group">
+        <button onclick="simular()">Simular</button>
+        <button onclick="reiniciar()">Reiniciar</button>
+      </div>
+      <div class="form-group">
+        <label>Animación / Paso a paso</label><br/>
+        <button onclick="animar()">Animar ▶</button>
+        <button onclick="paso()">Paso ➝</button><br/>
+        <input type="range" id="velocidad" min="50" max="1000" value="300"/>
+      </div>
+      <div class="form-group">
+        <p><strong>Proporción real (p):</strong><br/>Cara = 0.5</p>
+      </div>
+      <div class="form-group">
+        <p><strong>Descargas</strong></p>
+        <button onclick="descargarCSV()">Descargar CSV</button>
+        <button onclick="descargarPNG()">Descargar PNG</button>
+      </div>
+      <div class="form-group">
+        <details>
+          <summary><strong>Guía pedagógica</strong></summary>
+          <p>Este simulador permite experimentar con la definición frecuencial de probabilidad. Al aumentar la cantidad de lanzamientos, la proporción empírica de caras se aproxima a la probabilidad teórica p = 0.5.</p>
+        </details>
+      </div>
+    </div>
+    <div class="main">
+      <canvas id="grafico" width="800" height="400"></canvas>
+      <div id="estadisticas"></div>
+      <table id="tabla">
+        <thead><tr><th>n</th><th>Caras (acum.)</th><th>Proporción</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <footer>
+    Generado por una idea del docente y creado por ChatGPT
+  </footer>
+
+  <script>
+    let lanzamientos = 100;
+    let resultados = [];
+    let animInterval = null;
+
+    document.getElementById("nSlider").addEventListener("input", function(){
+      document.getElementById("n").value = this.value;
+      lanzamientos = parseInt(this.value);
+    });
+    document.getElementById("n").addEventListener("input", function(){
+      document.getElementById("nSlider").value = this.value;
+      lanzamientos = parseInt(this.value);
+    });
+
+    function aplicarN(){
+      lanzamientos = parseInt(document.getElementById("n").value);
+      document.getElementById("nSlider").value = lanzamientos;
+    }
+
+    function reiniciar(){
+      resultados = [];
+      clearInterval(animInterval);
+      animInterval = null;
+      draw();
+      actualizarTabla();
+    }
+
+    function simular(){
+      reiniciar();
+      let seed = document.getElementById("seed").value;
+      if(seed){
+        Math.seedrandom(seed);
+      }
+      for(let i=0; i<lanzamientos; i++){
+        resultados.push(Math.random()<0.5?1:0);
+      }
+      draw();
+      actualizarTabla();
+    }
+
+    function paso(){
+      if(resultados.length >= lanzamientos) return;
+      resultados.push(Math.random()<0.5?1:0);
+      draw();
+      actualizarTabla();
+    }
+
+    function animar(){
+      reiniciar();
+      animInterval = setInterval(()=>{
+        paso();
+        if(resultados.length>=lanzamientos){
+          clearInterval(animInterval);
+        }
+      }, document.getElementById("velocidad").value);
+    }
+
+    function draw(){
+      let canvas = document.getElementById("grafico");
+      let ctx = canvas.getContext("2d");
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+
+      // Ejes
+      ctx.beginPath();
+      ctx.moveTo(50,10);
+      ctx.lineTo(50,350);
+      ctx.lineTo(780,350);
+      ctx.stroke();
+
+      // Línea p=0.5
+      ctx.strokeStyle="red";
+      ctx.beginPath();
+      let y05 = 350 - 0.5*300;
+      ctx.moveTo(50,y05);
+      ctx.lineTo(780,y05);
+      ctx.stroke();
+      ctx.strokeStyle="black";
+
+      if(resultados.length===0) return;
+
+      // Proporciones
+      let carasAcum=0;
+      ctx.fillStyle="blue";
+      for(let i=0;i<resultados.length;i++){
+        carasAcum+=resultados[i];
+        let prop = carasAcum/(i+1);
+        let x = 50+(i+1)/lanzamientos*730;
+        let y = 350-prop*300;
+        ctx.beginPath();
+        ctx.arc(x,y,2,0,2*Math.PI);
+        ctx.fill();
+      }
+
+      // Estadísticas
+      let propEmp = carasAcum/resultados.length;
+      document.getElementById("estadisticas").innerHTML = 
+        `<p><strong>n = ${resultados.length}</strong><br/>
+        Proporción empírica (caras): ${propEmp.toFixed(3)}<br/>
+        Proporción teórica p = 0.5</p>`;
+    }
+
+    function actualizarTabla(){
+      let tbody = document.querySelector("#tabla tbody");
+      tbody.innerHTML="";
+      let carasAcum=0;
+      for(let i=0;i<resultados.length;i++){
+        carasAcum+=resultados[i];
+        let prop = carasAcum/(i+1);
+        let row = `<tr><td>${i+1}</td><td>${carasAcum}</td><td>${prop.toFixed(3)}</td></tr>`;
+        tbody.innerHTML += row;
+      }
+    }
+
+    function descargarCSV(){
+      let csv="n,Caras acumuladas,Proporción\n";
+      let carasAcum=0;
+      for(let i=0;i<resultados.length;i++){
+        carasAcum+=resultados[i];
+        let prop=carasAcum/(i+1);
+        csv+=`${i+1},${carasAcum},${prop.toFixed(3)}\n`;
+      }
+      let blob=new Blob([csv],{type:"text/csv"});
+      let url=URL.createObjectURL(blob);
+      let a=document.createElement("a");
+      a.href=url;
+      a.download="simulacion_moneda.csv";
+      a.click();
+    }
+
+    function descargarPNG(){
+      let canvas=document.getElementById("grafico");
+      let url=canvas.toDataURL("image/png");
+      let a=document.createElement("a");
+      a.href=url;
+      a.download="simulacion_moneda.png";
+      a.click();
+    }
+
+    // Semilla reproducible
+    Math.seedrandom = function(seed) {
+      let x = Math.sin(seed) * 10000; 
+      return function(){ return x - Math.floor(x); };
+    };
+  </script>
+</body>
+</html>
